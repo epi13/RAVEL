@@ -45,6 +45,11 @@ except ImportError:  # direct ``python src/ravel/impact.py`` transport entrypoin
     )
 
 try:
+    from .siblings import materialize_native_application_descriptor
+except ImportError:  # direct script execution
+    from siblings import materialize_native_application_descriptor
+
+try:
     from .generated.verification_policy import (
         Binding as VerificationPlanBinding,
         ChangeClass as NativeChangeClass,
@@ -782,7 +787,10 @@ def _run_native_planner(
             # bound to the original working directory.  Anchor them before
             # executing inside the scratch directory.
             mncs_arg = mncs if Path(mncs).is_absolute() else str((cwd / mncs).resolve())
-            command = [mncs_arg, "run-app", str(descriptor)]
+            runtime_descriptor = materialize_native_application_descriptor(
+                descriptor, work / descriptor.name
+            )
+            command = [mncs_arg, "run-app", str(runtime_descriptor)]
             command.extend(("--library", str(Path(__file__).resolve().parents[2] / "mncs" / "workspace" / "ravel")))
             for library in libraries:
                 library_path = Path(library)

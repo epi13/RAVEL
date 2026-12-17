@@ -1,15 +1,22 @@
 {
   "schema_version": "mncs-family.repository-manifest/v0alpha1",
   "repository": "ravel",
-  "revision": 5,
+  "revision": 6,
   "manifest_location": "in-repository",
+  "projection_inventory": ".mncs/projections.json",
   "authority": {"note": "RAVEL owns adaptive evidence strategy and scoped learning beneath MNCS/MNCDS authority; it cannot promote evidence."},
   "organization": {
     "layout": "mncs.repository-layout/1",
     "surfaces": [
       {"path": "src/ravel/", "class": "canonical", "authority": "ravel", "note": "Adaptive evidence strategy and transport orchestration; native planner, policy, and obligation kernels are the canonical semantic path.", "classification": {"authority": "canonical", "lifecycle": "active", "boundary_kind": "none", "semantic_role": "canonical-semantic"}},
       {"path": "src/ravel/obligations.py", "class": "migration-shadow", "note": "Explicit differential/reference oracle plus JSON/process transport for the native obligation kernel; not ordinary semantic authority.", "classification": {"authority": "none", "lifecycle": "temporary", "boundary_kind": "process", "semantic_role": "migration-shadow"}},
-      {"path": "src/ravel/impact.py", "class": "host-boundary", "note": "Filesystem/process transport around the native planner.", "classification": {"authority": "none", "lifecycle": "active", "boundary_kind": "process", "semantic_role": "platform-adapter"}}
+      {"path": "src/ravel/impact.py", "class": "host-boundary", "note": "Filesystem/process transport around the native planner.", "classification": {"authority": "none", "lifecycle": "active", "boundary_kind": "process", "semantic_role": "platform-adapter"}},
+      {"path": "src/ravel/family_contract.py", "class": "host-boundary", "note": "Loads canonical Commons contracts from checked-out family sources.", "classification": {"authority": "none", "lifecycle": "active", "boundary_kind": "filesystem", "semantic_role": "platform-adapter"}},
+      {"path": "src/ravel/siblings.py", "class": "host-boundary", "note": "Locates family checkouts and normalizes native application dependencies for host adapters.", "classification": {"authority": "none", "lifecycle": "active", "boundary_kind": "filesystem", "semantic_role": "platform-adapter"}},
+      {"path": "native-applications/", "class": "canonical", "authority": "ravel", "note": "Native application entry descriptors and declared dependency roots."},
+      {"path": ".mncs/project-environment.json", "class": "canonical", "authority": "ravel", "note": "Owner-controlled repository scope and Environment entry definition."},
+      {"path": ".mncs/projections.json", "class": "canonical", "authority": "ravel", "note": "Explicit ambient semantic projection inventory."},
+      {"path": ".mncs/project-view.json", "class": "generated", "note": "Derived machine view of this project manifest.", "artifact_class": "derived"}
     ]
   },
   "verification": {
@@ -19,12 +26,29 @@
   "contracts": {
     "provides": [
       {"contract": "adaptive-evidence-strategy", "version": "1", "kind": "research-service", "stability": "experimental", "fingerprint_sources": ["src/ravel/", "mncs/"]},
-      {"contract": "verification-obligation-plan", "version": "1", "kind": "typed-obligation-plan", "stability": "experimental", "fingerprint_sources": ["mncs/workspace/ravel/obligation_planning.mncs", "src/ravel/impact.py"]}
+      {"contract": "verification-obligation-plan", "version": "1", "kind": "typed-obligation-plan", "stability": "experimental", "fingerprint_sources": ["mncs/workspace/ravel/obligation_planning.mncs", "src/ravel/impact.py", "src/ravel/obligations.py", "src/ravel/siblings.py", "native-applications/ravel-obligation-planner.json"]}
     ],
     "consumes": [
       {"contract": "mncs-language.semantic-impact", "envelope": {"op": "exact", "version": "1"}, "required": true, "evidence_refs": ["src/ravel/impact.py"]},
       {"contract": "mncs-commons.family-architecture", "envelope": {"op": "any"}, "required": false}
     ],
-    "tests": [{"test": "ravel-tests", "covers": ["adaptive-evidence-strategy"], "obligation": "self", "command": {"argv": ["python", "-m", "pytest", "tests", "-q"]}}]
+    "tests": [{
+      "test": "ravel-tests",
+      "covers": ["adaptive-evidence-strategy"],
+      "obligation": "self",
+      "invalidation_dependencies": [
+        ".mncs/project.json",
+        ".mncs/verification-obligations.json",
+        "native-applications/ravel-planner.json",
+        "native-applications/ravel-obligation-planner.json",
+        "mncs/workspace/ravel",
+        "src/ravel",
+        "tests"
+      ],
+      "command": {
+        "argv": ["python", "-m", "pytest", "tests", "-q"],
+        "timeout_seconds": 300
+      }
+    }]
   }
 }

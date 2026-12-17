@@ -7,7 +7,14 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from ravel.family_contract import load_family_graph
+import ravel.family_contract as family_contract
+from ravel.family_contract import default_family_graph_path, load_family_graph
+import ravel.siblings as siblings
+from ravel.siblings import (
+    materialize_native_application_descriptor,
+    mncs_runtime_binary,
+    sibling_root,
+)
 from ravel.impact import (
     ImpactError,
     _native_selection_policy,
@@ -56,14 +63,123 @@ def _graph_path() -> Path:
     configured_root = os.environ.get("MNCS_COMMONS_ROOT")
     if configured_root:
         return Path(configured_root) / "family" / "semantic-edges-v1.json"
-    return Path(__file__).resolve().parents[2] / "MNCS-Commons" / "family" / "semantic-edges-v1.json"
+    return default_family_graph_path() or (
+        sibling_root("mncs_commons", honor_environment=False)
+        / "family"
+        / "semantic-edges-v1.json"
+    )
 
 
 class ImpactPlanTests(unittest.TestCase):
+    def test_sibling_root_honors_explicit_environment_override(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            configured = Path(directory) / "language-checkout"
+            with patch.dict(os.environ, {"MNCS_LANGUAGE_ROOT": str(configured)}):
+                self.assertEqual(sibling_root("mncs-language"), configured)
+
+    def test_mncs_runtime_honors_explicit_binary_override(self) -> None:
+        configured = Path("/tmp/mncs-runtime-override")
+        with patch.dict(os.environ, {"MNCS_BINARY": str(configured)}):
+            self.assertEqual(mncs_runtime_binary(), configured)
+
+    def test_commons_fallback_finds_workspace_root_from_linked_worktree(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            source = (
+                workspace
+                / "RAVEL"
+                / ".worktrees"
+                / "isolated"
+                / "src"
+                / "ravel"
+                / "family_contract.py"
+            )
+            source.parent.mkdir(parents=True)
+            commons = workspace / "MNCS-Commons"
+            verification_module = (
+                commons / "src" / "mncs_commons" / "verification_plan.py"
+            )
+            verification_module.parent.mkdir(parents=True)
+            verification_module.write_text(
+                "VERIFICATION_LEVELS = ()\nESCALATION_REASONS = set()\n",
+                encoding="utf-8",
+            )
+            graph = commons / "family" / "semantic-edges-v1.json"
+            graph.parent.mkdir(parents=True)
+            graph.write_text("{}\n", encoding="utf-8")
+            worktree_root = workspace / "RAVEL" / ".worktrees" / "isolated"
+
+            with (
+                patch.object(siblings, "ROOT", worktree_root),
+                patch.dict(
+                    os.environ,
+                    {"MNCS_COMMONS_ROOT": "", "MNCS_FAMILY_GRAPH_PATH": ""},
+                ),
+            ):
+                module = family_contract._commons_module()
+                self.assertEqual(
+                    Path(module.__file__).resolve(), verification_module.resolve()
+                )
+                self.assertEqual(default_family_graph_path(), graph)
+
+    def test_native_application_descriptor_resolves_workspace_libraries(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            worktree = workspace / "RAVEL" / ".worktrees" / "isolated"
+            descriptor = worktree / "native-applications" / "planner.json"
+            source = worktree / "mncs" / "workspace" / "ravel" / "planner.mncs"
+            source.parent.mkdir(parents=True)
+            source.write_text("mncs 0.18;\n", encoding="utf-8")
+            (workspace / "mncs-stdlib" / "library").mkdir(parents=True)
+            commons_modules = (
+                workspace
+                / "MNCS-Commons"
+                / "src"
+                / "mncs_commons"
+                / "mesh"
+                / "mncs"
+            )
+            commons_modules.mkdir(parents=True)
+            descriptor.parent.mkdir(parents=True)
+            descriptor.write_text(
+                json.dumps(
+                    {
+                        "source": "../mncs/workspace/ravel/planner.mncs",
+                        "libraries": [
+                            "../../mncs-stdlib/library",
+                            "../../MNCS-Commons/src/mncs_commons/mesh/mncs",
+                            "../mncs/workspace/ravel",
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            output = workspace / "runtime" / "planner.json"
+
+            with (
+                patch.object(siblings, "ROOT", worktree),
+                patch.dict(
+                    os.environ,
+                    {"MNCS_STDLIB_ROOT": "", "MNCS_COMMONS_ROOT": ""},
+                ),
+            ):
+                materialize_native_application_descriptor(descriptor, output)
+
+            resolved = json.loads(output.read_text(encoding="utf-8"))
+            self.assertEqual(Path(resolved["source"]), source.resolve())
+            self.assertEqual(
+                [Path(item) for item in resolved["libraries"]],
+                [
+                    (workspace / "mncs-stdlib" / "library").resolve(),
+                    commons_modules.resolve(),
+                    (worktree / "mncs" / "workspace" / "ravel").resolve(),
+                ],
+            )
+
     def test_explicit_commons_root_binds_graph_and_plan_validation(self) -> None:
         configured_root = os.environ.get("MNCS_COMMONS_ROOT")
         candidates = [Path(configured_root)] if configured_root else []
-        candidates.append(Path(__file__).resolve().parents[2] / "MNCS-Commons")
+        candidates.append(sibling_root("mncs_commons", honor_environment=False))
         commons_root = next(
             (
                 candidate

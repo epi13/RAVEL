@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import hashlib
-import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -10,34 +9,20 @@ import unittest
 
 from ravel.family_contract import plan_identity, validate_plan
 from ravel.impact import build_verification_plan
+from ravel.siblings import (
+    materialize_native_application_descriptor,
+    mncs_runtime_binary,
+    sibling_root,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
-LANGUAGE_ROOT = Path(
-    os.environ.get(
-        "MNCS_LANGUAGE_ROOT",
-        "/home/epi13/Documents/Projects/mncs-language",
-    )
-)
-COMMONS_ROOT = Path(
-    os.environ.get(
-        "MNCS_COMMONS_ROOT",
-        "/home/epi13/Documents/Projects/MNCS-Commons",
-    )
-)
-STDLIB_ROOT = Path(
-    os.environ.get(
-        "MNCS_STDLIB_ROOT",
-        "/home/epi13/Documents/Projects/mncs-stdlib",
-    )
-)
+COMMONS_ROOT = sibling_root("mncs_commons")
+STDLIB_ROOT = sibling_root("mncs-stdlib")
 
 
 def runtime() -> Path:
-    configured = os.environ.get("MNCS_BINARY")
-    if configured:
-        return Path(configured)
-    return LANGUAGE_ROOT / "target" / "debug" / "mncs"
+    return mncs_runtime_binary()
 
 
 def run_native(request: dict[str, object]) -> dict[str, object]:
@@ -50,10 +35,14 @@ def run_native(request: dict[str, object]) -> dict[str, object]:
         decision_path = work / "decision.json"
         plan_path = work / "verification-plan.json"
         request_path.write_text(json.dumps(request), encoding="utf-8")
+        descriptor = materialize_native_application_descriptor(
+            ROOT / "native-applications" / "ravel-planner.json",
+            work / "ravel-planner.json",
+        )
         command = [
             str(binary),
             "run-app",
-            str(ROOT / "native-applications" / "ravel-planner.json"),
+            str(descriptor),
             "--library",
             str(STDLIB_ROOT / "library"),
             "--library",

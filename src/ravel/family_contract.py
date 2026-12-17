@@ -10,6 +10,8 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Mapping
 
+from .siblings import sibling_root
+
 
 def _module_name(prefix: str, module_path: Path) -> str:
     """Keep independently selected Commons checkouts isolated in one process."""
@@ -18,13 +20,30 @@ def _module_name(prefix: str, module_path: Path) -> str:
     return f"{prefix}_{identity}"
 
 
+def _commons_root_candidates() -> list[Path]:
+    """Find the workspace Commons checkout from root and linked worktrees."""
+
+    candidates: list[Path] = []
+    configured = os.environ.get("MNCS_COMMONS_ROOT")
+    if configured:
+        candidates.append(Path(configured))
+    candidates.append(sibling_root("mncs_commons", honor_environment=False))
+
+    unique: list[Path] = []
+    seen: set[str] = set()
+    for candidate in candidates:
+        identity = os.path.normcase(str(candidate.resolve(strict=False)))
+        if identity not in seen:
+            seen.add(identity)
+            unique.append(candidate)
+    return unique
+
+
 def _commons_module(*, commons_root: Path | None = None) -> ModuleType:
     if commons_root is not None:
         candidates = [Path(commons_root)]
     else:
-        configured = os.environ.get("MNCS_COMMONS_ROOT")
-        candidates = [Path(configured)] if configured else []
-        candidates.append(Path(__file__).resolve().parents[3] / "MNCS-Commons")
+        candidates = _commons_root_candidates()
     for root in candidates:
         source = root / "src"
         module_path = source / "mncs_commons" / "verification_plan.py"
@@ -78,14 +97,9 @@ def default_family_graph_path(*, commons_root: Path | None = None) -> Path | Non
         return candidate if candidate.is_file() else None
     configured = os.environ.get("MNCS_FAMILY_GRAPH_PATH")
     candidates = [Path(configured)] if configured else []
-    configured_root = os.environ.get("MNCS_COMMONS_ROOT")
-    if configured_root:
-        candidates.append(Path(configured_root) / "family" / "semantic-edges-v1.json")
-    candidates.append(
-        Path(__file__).resolve().parents[3]
-        / "MNCS-Commons"
-        / "family"
-        / "semantic-edges-v1.json"
+    candidates.extend(
+        root / "family" / "semantic-edges-v1.json"
+        for root in _commons_root_candidates()
     )
     for candidate in candidates:
         if candidate.is_file():

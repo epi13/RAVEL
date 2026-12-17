@@ -605,6 +605,8 @@ class FabricLocalBackend:
                         "duration_ms": record.get("duration_ms"),
                         "node_fingerprint": node.get("node_fingerprint"),
                         "capabilities": sorted(self._service.capabilities(str(node.get("machine_label"))).get("capabilities", [])),
+                        "mncs_bundle_status": bundle.status,
+                        "mncs_bundle_reason_code": bundle.reason_code,
                     },
                 )
             )
@@ -682,6 +684,7 @@ class FabricLocalBackend:
             reconciliation={**reconciliation, "scope": "local-in-process-replication", "independence": "UNKNOWN"},
             bundle={
                 "mncs_status": bundle.status,
+                "reason_code": bundle.reason_code,
                 "logical_identity": bundle.logical_identity,
                 "archive_identity": bundle.archive_identity,
                 "fabric_manifest_identity": manifest["manifest_identity"],
