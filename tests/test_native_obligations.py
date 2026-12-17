@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import hashlib
-import os
 from pathlib import Path
 
 import pytest
@@ -12,11 +11,11 @@ from ravel.obligations import (
     obligation_inventory_identity,
     validate_obligation_inventory,
 )
+from ravel.siblings import mncs_runtime_binary, sibling_root
 
 ROOT = Path(__file__).resolve().parents[1]
-LANGUAGE_ROOT = Path(os.environ.get("MNCS_LANGUAGE_ROOT", "/home/epi13/Documents/Projects/mncs-language"))
-COMMONS_ROOT = Path(os.environ.get("MNCS_COMMONS_ROOT", "/home/epi13/Documents/Projects/MNCS-Commons"))
-STDLIB_ROOT = Path(os.environ.get("MNCS_STDLIB_ROOT", "/home/epi13/Documents/Projects/mncs-stdlib"))
+COMMONS_ROOT = sibling_root("mncs_commons")
+STDLIB_ROOT = sibling_root("mncs-stdlib")
 
 
 def _inventory() -> dict:
@@ -96,7 +95,7 @@ def _plan(source: Path) -> dict:
 
 
 def test_native_obligation_kernel_matches_python_oracle_projection(tmp_path: Path) -> None:
-    binary = Path(os.environ.get("MNCS_BINARY", str(LANGUAGE_ROOT / "target" / "debug" / "mncs")))
+    binary = mncs_runtime_binary()
     if not binary.is_file():
         pytest.skip(f"MNCS runtime is not built: {binary}")
     source = tmp_path / "source.mncs"
@@ -139,7 +138,7 @@ def test_native_obligation_kernel_matches_python_oracle_projection(tmp_path: Pat
 
 
 def test_direct_plan_reuses_source_bound_evidence_for_repository_scoped_rows(tmp_path: Path) -> None:
-    binary = Path(os.environ.get("MNCS_BINARY", str(LANGUAGE_ROOT / "target" / "debug" / "mncs")))
+    binary = mncs_runtime_binary()
     if not binary.is_file():
         pytest.skip(f"MNCS runtime is not built: {binary}")
     source = tmp_path / "source.mncs"
@@ -274,7 +273,7 @@ def _current_repository_evidence(obligation: dict, *, status: str = "PASS", fing
 def test_native_repository_boundary_fails_closed_and_accepts_only_complete_current_passes(
     tmp_path: Path,
 ) -> None:
-    binary = Path(os.environ.get("MNCS_BINARY", str(LANGUAGE_ROOT / "target" / "debug" / "mncs")))
+    binary = mncs_runtime_binary()
     if not binary.is_file():
         pytest.skip(f"MNCS runtime is not built: {binary}")
     source = tmp_path / "source.mncs"

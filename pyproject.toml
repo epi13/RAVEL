@@ -10,6 +10,9 @@ requires-python = ">=3.11"
 authors = [{name = "RAVEL contributors"}]
 dependencies = []
 
+[project.optional-dependencies]
+test = ["pytest>=8,<9"]
+
 [project.scripts]
 ravel-fabric-agent = "ravel.fabric_agent:main"
 ravel-impact = "ravel.impact:main"

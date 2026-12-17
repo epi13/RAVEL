@@ -33,6 +33,11 @@ except ImportError:  # direct script execution
         validate_obligation_plan,
     )
 
+try:
+    from .siblings import materialize_native_application_descriptor
+except ImportError:  # direct script execution
+    from siblings import materialize_native_application_descriptor  # type: ignore
+
 
 ACTIVE_LIFECYCLES = {"permanent", "transitional"}
 ORDINARY_EXCLUDED_LIFECYCLES = {"scheduled", "reference_only", "retired"}
@@ -1212,28 +1217,27 @@ def build_native_obligation_plan(
     descriptor = Path(__file__).resolve().parents[2] / "native-applications" / "ravel-obligation-planner.json"
     if not descriptor.is_file():
         raise ValueError(f"native RAVEL obligation planner descriptor is unavailable: {descriptor}")
-    try:
-        descriptor_value = json.loads(descriptor.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise ValueError(f"native RAVEL obligation planner descriptor is invalid: {error}") from error
-    declared_libraries = descriptor_value.get("libraries", []) if isinstance(descriptor_value, Mapping) else []
-    if not isinstance(declared_libraries, list) or not all(isinstance(item, str) for item in declared_libraries):
-        raise ValueError("native RAVEL obligation planner descriptor has an invalid library list")
-    declared_library_paths = {
-        (descriptor.parent / item).resolve()
-        for item in declared_libraries
-    }
     base = cwd.resolve()
     try:
         with tempfile.TemporaryDirectory(prefix=".ravel-obligation-native-", dir=base) as directory:
             work = Path(directory)
             request_path = work / "obligation-request.json"
             output_path = work / "obligation-kernel.json"
+            runtime_descriptor = materialize_native_application_descriptor(
+                descriptor, work / descriptor.name
+            )
+            runtime_value = json.loads(runtime_descriptor.read_text(encoding="utf-8"))
+            runtime_libraries = runtime_value.get("libraries", [])
+            declared_library_paths = {
+                Path(item).resolve()
+                for item in runtime_libraries
+                if isinstance(item, str)
+            }
             request_path.write_text(
                 json.dumps(request, separators=(",", ":"), ensure_ascii=False),
                 encoding="utf-8",
             )
-            command = [str(mncs), "run-app", str(descriptor)]
+            command = [str(mncs), "run-app", str(runtime_descriptor)]
             step_budget, planner_timeout = _native_obligation_execution_limits(request, timeout)
             command.extend(("--step-budget", str(step_budget)))
             for library in libraries:

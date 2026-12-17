@@ -27,6 +27,17 @@ def _unknown(reason: str) -> BundleResult:
     return BundleResult("UNKNOWN", None, None, None, reason)
 
 
+def _implementation_unavailable(error: ImportError) -> BundleResult:
+    return BundleResult(
+        "UNKNOWN",
+        None,
+        None,
+        None,
+        "mncs_bundle_implementation_unavailable",
+        (f"{type(error).__name__}: {error}",),
+    )
+
+
 def _report(value: Any, *, invalid_reason: str) -> BundleResult:
     valid = bool(getattr(value, "valid", False))
     issues = tuple(str(item) for item in getattr(value, "issues", ()))
@@ -48,8 +59,8 @@ def build_execution_bundle(
     ensure_sibling_src("mncs_validator")
     try:
         from mncs_validator.execution_bundle import build_execution_bundle as build
-    except ImportError:
-        return _unknown("mncs_bundle_implementation_unavailable")
+    except ImportError as error:
+        return _implementation_unavailable(error)
     try:
         return _report(build(source_manifest, source_root, output), invalid_reason="mncs_bundle_invalid")
     except Exception as error:
@@ -64,8 +75,8 @@ def verify_execution_bundle(
     ensure_sibling_src("mncs_validator")
     try:
         from mncs_validator.execution_bundle import verify_execution_bundle_archive
-    except ImportError:
-        return _unknown("mncs_bundle_implementation_unavailable")
+    except ImportError as error:
+        return _implementation_unavailable(error)
     try:
         report = verify_execution_bundle_archive(
             archive, expected_bundle_identity=expected_logical_identity

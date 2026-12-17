@@ -1,0 +1,17 @@
+{
+  "name": "ravel-project-development",
+  "working_checkout": "current",
+  "workspace_scope": {
+    "kind": "workspace",
+    "repositories": ["ravel"]
+  },
+  "intent": {
+    "goal": "Maintain RAVEL adaptive evidence strategy and its MNCS/MNCDS authority boundary.",
+    "repositories": ["ravel"],
+    "constraints": [
+      "RAVEL remains advisory and cannot promote evidence or alter MNCS/MNCDS authority.",
+      "Preserve negative evidence, provenance, and scoped learning.",
+      "Preserve experimental and migration-shadow lifecycle classifications."
+    ]
+  }
+}

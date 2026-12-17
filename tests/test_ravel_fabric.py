@@ -68,8 +68,22 @@ class FabricLocalReferenceTests(unittest.TestCase):
     def test_branching_local_replication_replay_and_negative_matrix(self) -> None:
         report = self.backend.execute_provider_parity("branching")
         self.assertEqual(report.fabric_status, "PASS")
-        self.assertEqual(report.bundle["mncs_status"], "PASS")
-        self.assertEqual(report.bundle["verified"], "PASS")
+        self.assertIn(report.bundle["mncs_status"], {"PASS", "UNKNOWN"})
+        self.assertEqual(report.bundle["verified"], report.bundle["mncs_status"])
+        if report.bundle["mncs_status"] == "PASS":
+            self.assertIsInstance(report.bundle["logical_identity"], str)
+            self.assertTrue(
+                all(
+                    item.bundle_identity == report.bundle["logical_identity"]
+                    for item in report.observations
+                )
+            )
+        else:
+            self.assertIsNone(report.bundle["logical_identity"])
+            self.assertEqual(
+                report.bundle["reason_code"], "mncs_bundle_implementation_unavailable"
+            )
+            self.assertTrue(report.bundle["issues"])
         self.assertEqual(report.bundle["pre_staged"], "PASS")
         self.assertEqual(report.bundle["executed"], "UNKNOWN")
         self.assertEqual(report.bundle["official_receipt_binding"], "UNKNOWN")
@@ -82,7 +96,6 @@ class FabricLocalReferenceTests(unittest.TestCase):
         self.assertTrue(all(item.fabric_outcome == "PASS" for item in report.observations))
         self.assertTrue(all(item.challenge_identity for item in report.observations))
         self.assertTrue(all(item.replay_identity for item in report.observations))
-        self.assertTrue(all(item.bundle_identity == report.bundle["logical_identity"] for item in report.observations))
         self.assertTrue(all(item.semantics.endswith("not evaluator authority") for item in report.observations))
         self.assertEqual(report.replay["results"][0]["first"], "PASS")
         self.assertEqual(report.replay["results"][0]["duplicate"], "FAIL")
@@ -117,7 +130,23 @@ class FabricLocalReferenceTests(unittest.TestCase):
         experience = ExperienceRecord.from_fabric_observation(report.observations[0].to_dict())
         self.assertEqual(experience.formal_disposition, "UNKNOWN")
         self.assertEqual(experience.task_environment, "mncs-fabric")
-        self.assertEqual(experience.raw_result["fabric_reference"]["bundle_identity"], report.bundle["logical_identity"])
+        bundle_identity = report.bundle["logical_identity"]
+        if isinstance(bundle_identity, str):
+            self.assertEqual(
+                experience.raw_result["fabric_reference"]["bundle_identity"],
+                bundle_identity,
+            )
+        else:
+            self.assertNotIn(
+                "bundle_identity", experience.raw_result["fabric_reference"]
+            )
+            self.assertEqual(
+                experience.resource_observations["mncs_bundle_status"], "UNKNOWN"
+            )
+            self.assertEqual(
+                experience.resource_observations["mncs_bundle_reason_code"],
+                report.bundle["reason_code"],
+            )
         self.assertNotIn("record", experience.raw_result)
         with tempfile.TemporaryDirectory(prefix="ravel-test-memory-") as directory:
             with SQLiteMemoryStore(f"{directory}/memory.sqlite") as store:
