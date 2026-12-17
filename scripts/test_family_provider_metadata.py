@@ -47,7 +47,11 @@ class ProviderMetadataTests(unittest.TestCase):
         )
         metadata = json.loads(rendered)
         self.assertEqual(metadata["authority"]["kind"], "native-mncs-semantic-provider")
-        provider = metadata["providers"][0]
+        provider = next(
+            item
+            for item in metadata["providers"]
+            if item["contract_identity"] == "mncs.verification-plan/1"
+        )
         self.assertEqual(provider["evidence"], "mncs/workspace/ravel/verification_policy.mncs")
         self.assertNotEqual(provider["evidence"], "src/ravel/impact.py")
 
