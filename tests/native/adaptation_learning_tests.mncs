@@ -1,0 +1,74 @@
+mncs 0.19;
+
+module mncs.ravel.tests.adaptation_learning;
+
+use mncs.test.assertions;
+use mncs.test.suite;
+use mncs.ravel.adaptation.v1 as radapt;
+
+test evaluator_independence_and_negative_knowledge() -> (result: TestResult) {
+    // Scenario 8a: Candidate-declared intentional deviation NEVER overrides evaluator FAIL (2).
+    let d_fail_dev: radapt.EvaluationDecision = radapt.evaluate_intervention(2, true, false, true, 99);
+    // Scenario 8b: High model confidence (99%) NEVER promotes UNKNOWN (3) to PASS (1).
+    let d_unk_conf: radapt.EvaluationDecision = radapt.evaluate_intervention(3, true, true, false, 99);
+    // Scenario 8c: Evaluator PASS + hard gates PASS + prediction matched -> CONFIRMED & commit_eligible.
+    let d_pass: radapt.EvaluationDecision = radapt.evaluate_intervention(1, true, true, false, 80);
+
+    // Scenario 2 & 3: Failed hypothesis retained as negative experience, avoided in subsequent selection.
+    let s1_init: radapt.StrategyRecord = radapt.StrategyRecord {
+        strategy_id: 101, scope_domain: 7, stage: 0, support_count: 0,
+        counterexample_count: 0, transfer_verified: false,
+        last_evidence_hash: 0, last_evaluator_id: 1, committed: true
+    };
+    let s2_alt: radapt.StrategyRecord = radapt.StrategyRecord {
+        strategy_id: 102, scope_domain: 7, stage: 1, support_count: 1,
+        counterexample_count: 0, transfer_verified: false,
+        last_evidence_hash: 500, last_evaluator_id: 1, committed: true
+    };
+    let s1_refuted: radapt.StrategyRecord = radapt.apply_experience(s1_init, d_fail_dev, 501, 1, false);
+    // Later success CANNOT erase counterexample_count.
+    let s1_after_later_pass: radapt.StrategyRecord = radapt.apply_experience(s1_refuted, d_pass, 502, 1, true);
+    // Subsequent selection skips refuted s1 and picks clean alternative s2 (disposition=1).
+    let sel_alt: radapt.SelectionOutcome = radapt.select_strategy(false, false, s1_after_later_pass, s2_alt, 10, 100);
+    // Budget exhaustion refuses intervention (disposition=3, budget_refused=true).
+    let sel_budget: radapt.SelectionOutcome = radapt.select_strategy(false, false, s2_alt, s2_alt, 200, 100);
+
+    // Scenario 5: Harness regression invalidates an overly broad reusable strategy.
+    let s2_reusable: radapt.StrategyRecord = radapt.apply_experience(s2_alt, d_pass, 503, 1, true);
+    let s2_invalidated: radapt.StrategyRecord = radapt.invalidate_by_regression(s2_reusable, 504, 2);
+
+    // Scenario 7: Checkpoint recovery retains committed negative knowledge & rejects uncommitted entry.
+    let s_uncommitted: radapt.StrategyRecord = radapt.StrategyRecord {
+        strategy_id: 103, scope_domain: 7, stage: 0, support_count: 0,
+        counterexample_count: 0, transfer_verified: false,
+        last_evidence_hash: 0, last_evaluator_id: 1, committed: false
+    };
+    let chk: radapt.AdaptationCheckpoint = radapt.recover_checkpoint(99, s2_invalidated, s_uncommitted, 80);
+
+    let ok1: bool = d_fail_dev.authoritative_verdict == 2
+        && d_fail_dev.deviation_override_blocked
+        && !d_fail_dev.commit_eligible
+        && d_unk_conf.authoritative_verdict == 3
+        && d_unk_conf.unknown_promotion_blocked
+        && !d_unk_conf.commit_eligible;
+    let ok2: bool = s1_refuted.stage == 3
+        && s1_refuted.counterexample_count == 1
+        && s1_after_later_pass.counterexample_count == 1
+        && s1_after_later_pass.stage == 3
+        && sel_alt.disposition == 1
+        && sel_alt.selected_strategy_id == 102
+        && sel_alt.avoided_failed_count == 1;
+    let ok3: bool = sel_budget.budget_refused
+        && sel_budget.disposition == 3
+        && s2_reusable.stage == 2
+        && s2_reusable.transfer_verified
+        && s2_invalidated.stage == 3
+        && s2_invalidated.counterexample_count == 1;
+    let ok4: bool = chk.committed_entries == 1
+        && chk.uncommitted_rejected == 1
+        && chk.retained_negative_count == 1
+        && chk.reusable_strategy_count == 0;
+    let ok: bool = ok1 && ok2 && ok3 && ok4;
+
+    return from_assertion(equals_bool(true, ok, 99101));
+}

@@ -1,0 +1,239 @@
+mncs 0.19;
+
+// Canonical MNCS-native RAVEL Ecosystem Orchestrator.
+//
+// Composes RAVEL's native adaptive core with the Gen-10 converted MNCS ecosystem:
+// - `mncs-atlas`       (semantic journal, pressure deduplication, bounded context capsule)
+// - `mncs-doctor`      (verified projection repair & diagnostic lifecycle)
+// - `mncs-debug`       (canonical VM execution & transition-digest inspection)
+// - `mncs-vm`          (direct MNCSVM01 bytecode execution)
+// - `mncs-environment` (Rights & Provenance preflight)
+// - `mncs-fabric`      (capability-aware placement for constrained ARM64 evidence workers)
+// - `mncs-stdlib`      (SHA-256 content identity)
+//
+// Exposes:
+// - `parse_ravel_command` (native CLI command parser)
+// - `ravel_adaptive_cycle` (standalone native ELF entry point)
+module mncs.ravel.orchestrator.v1;
+
+use mncs.ravel.adaptation.v1 as radapt;
+use mncs.atlas.orchestrator.v1 as atlas_orch;
+use mncs.fabric.worker.v1 as fw;
+use mncs.fabric.placement.v1 as fp;
+
+// CLI command codes:
+// 0=select, 1=intervene, 2=evaluate, 3=learn, 4=transfer,
+// 5=checkpoint, 6=recover, 7=pressures, 8=status, 9=unknown
+record RavelCommand {
+    code: u64,
+    valid: bool
+}
+
+record RavelCycleOutcome {
+    selection_disposition: u64,
+    selected_strategy_id: u64,
+    authoritative_verdict: u64,
+    attribution: u64,
+    strategy_stage_after: u64,
+    negative_knowledge_retained: u64,
+    deviation_override_blocked: bool,
+    unknown_promotion_blocked: bool,
+    atlas_pressure_deduplicated: bool,
+    doctor_repair_verified: bool,
+    worker_admitted: bool,
+    checkpoint_committed: u64,
+    checkpoint_uncommitted_rejected: u64,
+    tool_calls_saved: u64,
+    debug_transition_digest: u64
+}
+
+fn parse_ravel_command(cmd: [byte; up_to 32]) -> (result: RavelCommand) {
+    let w_sel: [byte; up_to 32] = [115, 101, 108, 101, 99, 116];
+    let w_int: [byte; up_to 32] = [105, 110, 116, 101, 114, 118, 101, 110, 101];
+    let w_ev: [byte; up_to 32] = [101, 118, 97, 108, 117, 97, 116, 101];
+    let w_lrn: [byte; up_to 32] = [108, 101, 97, 114, 110];
+    let w_tr: [byte; up_to 32] = [116, 114, 97, 110, 115, 102, 101, 114];
+    let w_chk: [byte; up_to 32] = [99, 104, 101, 99, 107, 112, 111, 105, 110, 116];
+    let w_rec: [byte; up_to 32] = [114, 101, 99, 111, 118, 101, 114];
+    let w_pr: [byte; up_to 32] = [112, 114, 101, 115, 115, 117, 114, 101, 115];
+    let w_st: [byte; up_to 32] = [115, 116, 97, 116, 117, 115];
+    if cmd == w_sel { return RavelCommand { code: 0, valid: true }; }
+    if cmd == w_int { return RavelCommand { code: 1, valid: true }; }
+    if cmd == w_ev { return RavelCommand { code: 2, valid: true }; }
+    if cmd == w_lrn { return RavelCommand { code: 3, valid: true }; }
+    if cmd == w_tr { return RavelCommand { code: 4, valid: true }; }
+    if cmd == w_chk { return RavelCommand { code: 5, valid: true }; }
+    if cmd == w_rec { return RavelCommand { code: 6, valid: true }; }
+    if cmd == w_pr { return RavelCommand { code: 7, valid: true }; }
+    if cmd == w_st { return RavelCommand { code: 8, valid: true }; }
+    return RavelCommand { code: 9, valid: false };
+}
+
+fn build_constrained_evidence_worker(
+    worker_presence: u64,
+    worker_caps: u64,
+    mem_avail_mib: u64,
+    now_ts: u64
+) -> (result: fw.WorkerRecord) {
+    let seed: [byte; up_to 1024] = [114, 97, 118, 101, 108, 45, 112, 105, 45, 97, 114, 109, 54, 52];
+    let id_pair: fw.WorkerIdentityPair = fw.derive_worker_identity(seed);
+    return fw.WorkerRecord {
+        worker_id_hex: id_pair.worker_id_hex,
+        membership_id_hex: id_pair.membership_id_hex,
+        profile_kind: 1,
+        mgmt_state: 0,
+        cert_failed: false,
+        presence: worker_presence,
+        lease_expires_at: now_ts +% 300,
+        obs_captured_at: now_ts,
+        obs_max_age_secs: 600,
+        provenance_class: 1,
+        obs_unknown_or_malformed: false,
+        cap_bits: worker_caps,
+        resources: fw.WorkerResources {
+            mem_avail_mib: mem_avail_mib,
+            storage_avail_mib: 128,
+            active_slots: 0,
+            concurrency_limit: 2,
+            resource_constrained: mem_avail_mib <= 512
+        },
+        window: fw.WorkerWindow {
+            day_in: true,
+            begin_min: 0,
+            finish_min: 1440
+        }
+    };
+}
+
+// Standalone native ELF entry point (13 params <= 16 Gen-10 parser limit).
+// Runs a complete end-to-end native RAVEL adaptive cycle across 9 repositories:
+// 1. Queries native Atlas continuity & verified Doctor repair (+ live MNCSVM01 debug).
+// 2. Admits a constrained execution-only ARM64 evidence worker via native Fabric placement.
+// 3. Selects strategy using Atlas pressure/correction context within bounded budget.
+// 4. Evaluates intervention with strict evaluator independence (blocking deviation override
+//    and UNKNOWN-to-PASS promotion).
+// 5. Promotes verified strategy through transfer verification while retaining negative
+//    knowledge and checkpointing committed vs. uncommitted state.
+fn ravel_adaptive_cycle(
+    compiler_gen: u64,
+    epoch: u64,
+    pressure_id: u64,
+    image: [byte; up_to 4096],
+    callable_hash: u64,
+    arg0: u64,
+    arg1: u64,
+    worker_presence: u64,
+    worker_caps: u64,
+    worker_mem_mib: u64,
+    requested_budget: u64,
+    remaining_budget: u64,
+    transfer_passed: bool
+) -> (result: RavelCycleOutcome) {
+    // 1. Retrieve Atlas semantic continuity, pressure deduplication, and verified Doctor repair.
+    let atlas_out: atlas_orch.AtlasContinuityOutcome = atlas_orch.atlas_record_and_project(
+        compiler_gen, epoch, 10, 11, pressure_id, image, callable_hash, arg0, arg1
+    );
+
+    // 2. Place compact evidence workload on constrained execution-only worker (MNCSVM01 cap 256).
+    let now_ts: u64 = 1798350000;
+    let worker: fw.WorkerRecord = build_constrained_evidence_worker(
+        worker_presence, worker_caps, worker_mem_mib, now_ts
+    );
+    let wl: fp.WorkloadSpec = fp.WorkloadSpec {
+        required_caps: 256,
+        preferred_caps: 256,
+        execution_mode: 0,
+        min_mem_mib: 32,
+        min_storage_mib: 16,
+        replicas: 1,
+        priority: 10,
+        idempotent_safe: true,
+        authority_valid: true,
+        authority_revoked: false,
+        authority_expired: false
+    };
+    let placed: fp.PlacementDecision = fp.evaluate_worker(worker, wl, now_ts, 600);
+
+    // 3. Construct primary (verified correction candidate) and alternative (previously refuted) strategies.
+    let s_primary: radapt.StrategyRecord = radapt.StrategyRecord {
+        strategy_id: 1001,
+        scope_domain: pressure_id,
+        stage: 1,
+        support_count: 1,
+        counterexample_count: 0,
+        transfer_verified: false,
+        last_evidence_hash: atlas_out.debug_transition_digest,
+        last_evaluator_id: 42,
+        committed: true
+    };
+    let s_failed: radapt.StrategyRecord = radapt.StrategyRecord {
+        strategy_id: 1002,
+        scope_domain: pressure_id,
+        stage: 3,
+        support_count: 0,
+        counterexample_count: 1,
+        transfer_verified: false,
+        last_evidence_hash: 777,
+        last_evaluator_id: 42,
+        committed: true
+    };
+
+    // 4. Evidence-aware, budget-bounded strategy selection using Atlas context.
+    let known_in_atlas: bool = atlas_out.pressure_deduplicated && atlas_out.capsule_fresh;
+    let verified_corr: bool = atlas_out.doctor_repair_verified && atlas_out.capsule_verified_corrections >= 1;
+    let sel: radapt.SelectionOutcome = radapt.select_strategy(
+        known_in_atlas, verified_corr, s_primary, s_failed, requested_budget, remaining_budget
+    );
+
+    // 5. Evaluator-independent adjudication of the live execution result.
+    let eval_verdict: u64 = radapt.select_u64(
+        placed.admitted && atlas_out.doctor_repair_verified && !sel.budget_refused,
+        1,
+        3
+    );
+    let dec: radapt.EvaluationDecision = radapt.evaluate_intervention(
+        eval_verdict,
+        placed.admitted && !sel.budget_refused,
+        atlas_out.debug_transition_digest != 0,
+        false,
+        95
+    );
+
+    // 6. Apply experience & verify checkpoint recovery (rejecting an uncommitted partial entry).
+    let s_after: radapt.StrategyRecord = radapt.apply_experience(
+        s_primary, dec, atlas_out.debug_transition_digest, 42, transfer_passed
+    );
+    let s_uncommitted: radapt.StrategyRecord = radapt.StrategyRecord {
+        strategy_id: 1003,
+        scope_domain: pressure_id,
+        stage: 0,
+        support_count: 0,
+        counterexample_count: 0,
+        transfer_verified: false,
+        last_evidence_hash: 0,
+        last_evaluator_id: 42,
+        committed: false
+    };
+    let chk: radapt.AdaptationCheckpoint = radapt.recover_checkpoint(
+        epoch, s_after, s_uncommitted, remaining_budget
+    );
+    let neg_retained: u64 = chk.retained_negative_count +% s_failed.counterexample_count;
+
+    return RavelCycleOutcome {
+        selection_disposition: sel.disposition,
+        selected_strategy_id: sel.selected_strategy_id,
+        authoritative_verdict: dec.authoritative_verdict,
+        attribution: dec.attribution,
+        strategy_stage_after: s_after.stage,
+        negative_knowledge_retained: neg_retained,
+        deviation_override_blocked: dec.deviation_override_blocked,
+        unknown_promotion_blocked: dec.unknown_promotion_blocked,
+        atlas_pressure_deduplicated: atlas_out.pressure_deduplicated,
+        doctor_repair_verified: atlas_out.doctor_repair_verified,
+        worker_admitted: placed.admitted,
+        checkpoint_committed: chk.committed_entries,
+        checkpoint_uncommitted_rejected: chk.uncommitted_rejected,
+        tool_calls_saved: sel.tool_calls_saved,
+        debug_transition_digest: atlas_out.debug_transition_digest
+    };
+}

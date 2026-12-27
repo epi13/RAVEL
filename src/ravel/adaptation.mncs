@@ -1,0 +1,323 @@
+mncs 0.19;
+
+// Canonical MNCS-native RAVEL Adaptive Core.
+//
+// Expresses RAVEL's evidence-grounded learning progression natively:
+//   Context -> Hypothesis -> BoundedIntervention -> ForgeEvidence
+//   -> GovernedDisposition -> CausalAttribution -> ProvisionalPrinciple
+//   -> TransferVerification -> ReusableStrategy
+//
+// Authority boundaries strictly enforced:
+// - Candidate proposals, hypotheses, predictions, observations, verified
+//   evidence, evaluations, and reusable strategies remain distinct.
+// - Model confidence NEVER promotes UNKNOWN (3) into PASS (1).
+// - Candidate-declared intentional deviation NEVER overrides evaluator FAIL (2).
+// - Negative knowledge (counterexamples) is strictly monotone and NEVER erased
+//   by later successes; Harness regressions immediately invalidate overly broad
+//   strategies.
+// - Resource budget exhaustion refuses intervention (BUDGET_REFUSED) rather
+//   than silently proceeding.
+// - Checkpoints preserve committed positive & negative experience across
+//   interruption while rejecting uncommitted partial entries.
+module mncs.ravel.adaptation.v1;
+
+// Authoritative verdict / observation codes (shared with mncs-test / Forge):
+// 1=PASS, 2=FAIL, 3=UNKNOWN
+//
+// Attribution codes:
+// 1=CONFIRMED, 2=REFUTED, 3=INCONCLUSIVE
+//
+// Strategy lifecycle stage:
+// 0=Hypothesis, 1=ProvisionalPrinciple, 2=ReusableStrategy, 3=InvalidatedByCounterexample
+//
+// Selection disposition codes:
+// 0=SelectedPrimary, 1=SelectedAlternative, 2=ReusedVerifiedCorrection,
+// 3=RefusedBudgetExhausted, 4=RefusedAllStrategiesInvalidated, 5=RecognizedExistingPressure
+
+record StrategyRecord {
+    strategy_id: u64,
+    scope_domain: u64,
+    stage: u64,
+    support_count: u64,
+    counterexample_count: u64,
+    transfer_verified: bool,
+    last_evidence_hash: u64,
+    last_evaluator_id: u64,
+    committed: bool
+}
+
+record AdaptationCheckpoint {
+    checkpoint_id: u64,
+    committed_entries: u64,
+    retained_negative_count: u64,
+    reusable_strategy_count: u64,
+    budget_remaining: u64,
+    uncommitted_rejected: u64
+}
+
+record EvaluationDecision {
+    authoritative_verdict: u64,
+    attribution: u64,
+    commit_eligible: bool,
+    deviation_override_blocked: bool,
+    unknown_promotion_blocked: bool,
+    negative_knowledge_recorded: bool
+}
+
+record SelectionOutcome {
+    disposition: u64,
+    selected_strategy_id: u64,
+    avoided_failed_count: u64,
+    budget_refused: bool,
+    tool_calls_saved: u64
+}
+
+fn sat_inc(x: u64) -> (result: u64) {
+    if x >= 1000000000 { return x; }
+    return x +% 1;
+}
+
+fn select_u64(cond: bool, t: u64, f: u64) -> (result: u64) {
+    if cond { return t; }
+    return f;
+}
+
+// Strict evaluator-independent disposition & causal attribution:
+// - `evaluator_verdict`: 1=PASS, 2=FAIL, 3=UNKNOWN
+// - `candidate_claims_deviation`: true if candidate tries to excuse a FAIL
+// - `model_confidence_pct`: 0..100 (NEVER promotes UNKNOWN to PASS)
+// - `prediction_matched`: true iff independent observation matched hypothesis
+fn evaluate_intervention(
+    evaluator_verdict: u64,
+    hard_gates_passed: bool,
+    prediction_matched: bool,
+    candidate_claims_deviation: bool,
+    model_confidence_pct: u64
+) -> (result: EvaluationDecision) {
+    // 1. Evaluator FAIL is never overridden by candidate-declared intentional deviation.
+    if evaluator_verdict == 2 || !hard_gates_passed {
+        return EvaluationDecision {
+            authoritative_verdict: 2,
+            attribution: 2,
+            commit_eligible: false,
+            deviation_override_blocked: candidate_claims_deviation,
+            unknown_promotion_blocked: false,
+            negative_knowledge_recorded: true
+        };
+    }
+    // 2. Evaluator UNKNOWN is never promoted to PASS by high model confidence.
+    if evaluator_verdict != 1 {
+        return EvaluationDecision {
+            authoritative_verdict: 3,
+            attribution: 3,
+            commit_eligible: false,
+            deviation_override_blocked: false,
+            unknown_promotion_blocked: model_confidence_pct >= 50,
+            negative_knowledge_recorded: false
+        };
+    }
+    // 3. Evaluator PASS + hard gates PASS: confirm or refute hypothesis without mutating verdict.
+    if !prediction_matched {
+        return EvaluationDecision {
+            authoritative_verdict: 1,
+            attribution: 2,
+            commit_eligible: false,
+            deviation_override_blocked: false,
+            unknown_promotion_blocked: false,
+            negative_knowledge_recorded: true
+        };
+    }
+    return EvaluationDecision {
+        authoritative_verdict: 1,
+        attribution: 1,
+        commit_eligible: true,
+        deviation_override_blocked: false,
+        unknown_promotion_blocked: false,
+        negative_knowledge_recorded: false
+    };
+}
+
+// Update strategy knowledge from governed disposition.
+// Negative knowledge (counterexample_count) is strictly monotone and NEVER erased
+// by later successes; any counterexample invalidates an overly broad strategy.
+fn apply_experience(
+    s: StrategyRecord,
+    decision: EvaluationDecision,
+    evidence_hash: u64,
+    evaluator_id: u64,
+    transfer_passed: bool
+) -> (result: StrategyRecord) {
+    if decision.negative_knowledge_recorded || decision.attribution == 2 {
+        return StrategyRecord {
+            strategy_id: s.strategy_id,
+            scope_domain: s.scope_domain,
+            stage: 3,
+            support_count: s.support_count,
+            counterexample_count: sat_inc(s.counterexample_count),
+            transfer_verified: false,
+            last_evidence_hash: evidence_hash,
+            last_evaluator_id: evaluator_id,
+            committed: true
+        };
+    }
+    if decision.attribution != 1 || !decision.commit_eligible {
+        // Inconclusive / UNKNOWN: retain state unchanged without promoting.
+        return s;
+    }
+    let next_support: u64 = sat_inc(s.support_count);
+    // Counterexample history is permanent: a previously refuted strategy cannot
+    // silently become a globally reusable strategy without scope narrowing.
+    if s.counterexample_count > 0 {
+        return StrategyRecord {
+            strategy_id: s.strategy_id,
+            scope_domain: s.scope_domain,
+            stage: 3,
+            support_count: next_support,
+            counterexample_count: s.counterexample_count,
+            transfer_verified: false,
+            last_evidence_hash: evidence_hash,
+            last_evaluator_id: evaluator_id,
+            committed: true
+        };
+    }
+    if next_support >= 2 && transfer_passed {
+        return StrategyRecord {
+            strategy_id: s.strategy_id,
+            scope_domain: s.scope_domain,
+            stage: 2,
+            support_count: next_support,
+            counterexample_count: 0,
+            transfer_verified: true,
+            last_evidence_hash: evidence_hash,
+            last_evaluator_id: evaluator_id,
+            committed: true
+        };
+    }
+    if next_support >= 1 {
+        return StrategyRecord {
+            strategy_id: s.strategy_id,
+            scope_domain: s.scope_domain,
+            stage: 1,
+            support_count: next_support,
+            counterexample_count: 0,
+            transfer_verified: false,
+            last_evidence_hash: evidence_hash,
+            last_evaluator_id: evaluator_id,
+            committed: true
+        };
+    }
+    return s;
+}
+
+// Harness regression counterexample invalidation: immediately marks an overly
+// broad strategy invalidated (stage=3) and increments counterexample_count.
+fn invalidate_by_regression(
+    s: StrategyRecord,
+    regression_evidence_hash: u64,
+    evaluator_id: u64
+) -> (result: StrategyRecord) {
+    return StrategyRecord {
+        strategy_id: s.strategy_id,
+        scope_domain: s.scope_domain,
+        stage: 3,
+        support_count: s.support_count,
+        counterexample_count: sat_inc(s.counterexample_count),
+        transfer_verified: false,
+        last_evidence_hash: regression_evidence_hash,
+        last_evaluator_id: evaluator_id,
+        committed: true
+    };
+}
+
+// Evidence-aware, budget-bounded strategy selection.
+// - Recognizes existing open/known Atlas pressures first (avoiding rediscovery).
+// - Refuses execution if requested cost exceeds remaining budget.
+// - Skips invalidated / counterexample-tainted primary strategy and selects clean alternative.
+fn select_strategy(
+    known_pressure_in_atlas: bool,
+    atlas_verified_correction_avail: bool,
+    primary: StrategyRecord,
+    alternative: StrategyRecord,
+    requested_budget: u64,
+    remaining_budget: u64
+) -> (result: SelectionOutcome) {
+    if requested_budget > remaining_budget {
+        return SelectionOutcome {
+            disposition: 3,
+            selected_strategy_id: 0,
+            avoided_failed_count: 0,
+            budget_refused: true,
+            tool_calls_saved: 0
+        };
+    }
+    if known_pressure_in_atlas && atlas_verified_correction_avail {
+        return SelectionOutcome {
+            disposition: 2,
+            selected_strategy_id: primary.strategy_id,
+            avoided_failed_count: 1,
+            budget_refused: false,
+            tool_calls_saved: 4
+        };
+    }
+    if known_pressure_in_atlas {
+        return SelectionOutcome {
+            disposition: 5,
+            selected_strategy_id: alternative.strategy_id,
+            avoided_failed_count: 1,
+            budget_refused: false,
+            tool_calls_saved: 3
+        };
+    }
+    if primary.stage != 3 && primary.counterexample_count == 0 {
+        let saved: u64 = select_u64(primary.stage == 2, 2, 0);
+        return SelectionOutcome {
+            disposition: 0,
+            selected_strategy_id: primary.strategy_id,
+            avoided_failed_count: 0,
+            budget_refused: false,
+            tool_calls_saved: saved
+        };
+    }
+    if alternative.stage != 3 && alternative.counterexample_count == 0 {
+        return SelectionOutcome {
+            disposition: 1,
+            selected_strategy_id: alternative.strategy_id,
+            avoided_failed_count: 1,
+            budget_refused: false,
+            tool_calls_saved: 2
+        };
+    }
+    return SelectionOutcome {
+        disposition: 4,
+        selected_strategy_id: 0,
+        avoided_failed_count: 2,
+        budget_refused: false,
+        tool_calls_saved: 2
+    };
+}
+
+// Checkpoint capture & interruption recovery: preserves all committed positive
+// and negative experience while rejecting uncommitted partial entries.
+fn recover_checkpoint(
+    checkpoint_id: u64,
+    s1: StrategyRecord,
+    s2: StrategyRecord,
+    budget_remaining: u64
+) -> (result: AdaptationCheckpoint) {
+    let c1: u64 = select_u64(s1.committed, 1, 0);
+    let c2: u64 = select_u64(s2.committed, 1, 0);
+    let u1: u64 = select_u64(s1.committed, 0, 1);
+    let u2: u64 = select_u64(s2.committed, 0, 1);
+    let n1: u64 = select_u64(s1.committed && s1.counterexample_count > 0, 1, 0);
+    let n2: u64 = select_u64(s2.committed && s2.counterexample_count > 0, 1, 0);
+    let r1: u64 = select_u64(s1.committed && s1.stage == 2 && s1.transfer_verified, 1, 0);
+    let r2: u64 = select_u64(s2.committed && s2.stage == 2 && s2.transfer_verified, 1, 0);
+    return AdaptationCheckpoint {
+        checkpoint_id: checkpoint_id,
+        committed_entries: c1 +% c2,
+        retained_negative_count: n1 +% n2,
+        reusable_strategy_count: r1 +% r2,
+        budget_remaining: budget_remaining,
+        uncommitted_rejected: u1 +% u2
+    };
+}

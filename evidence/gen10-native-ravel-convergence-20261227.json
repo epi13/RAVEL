@@ -1,0 +1,98 @@
+{
+  "schema_version": "mncs.ravel.convergence-evidence/1",
+  "campaign": "gen10-native-ravel-20261227",
+  "repository": "epi13/RAVEL",
+  "base_commit": "bca6cc9",
+  "host_language_retirement": {
+    "retired_files": 142,
+    "retired_lines": 34899,
+    "remaining_host_files": 0,
+    "preserved_frozen_evidence_and_docs": 65
+  },
+  "native_mncs_inventory": {
+    "mncs_files": 19,
+    "existing_workspace_modules": 15,
+    "new_gen10_files": [
+      "src/ravel/adaptation.mncs",
+      "src/ravel/orchestrator.mncs",
+      "tests/native/adaptation_learning_tests.mncs",
+      "tests/native/orchestrator_ecosystem_tests.mncs"
+    ]
+  },
+  "verification": {
+    "suites_passed": 2,
+    "suites_total": 2,
+    "tests_passed": 2,
+    "tests_total": 2,
+    "suites": [
+      {
+        "suite": "tests/native/adaptation_learning_tests.mncs",
+        "runner": "mncs-gen10 test",
+        "verdict": "PASS"
+      },
+      {
+        "suite": "tests/native/orchestrator_ecosystem_tests.mncs",
+        "runner": "Gen-10 9-repository VM",
+        "verdict": "PASS",
+        "steps": 357023
+      }
+    ]
+  },
+  "standalone_elf": {
+    "entry": "mncs:0.2:function:mncs.ravel.orchestrator.v1::ravel_adaptive_cycle",
+    "vm_artifact_id": "sha256:e9e5768f375efcd439d8a2fd66f6b4456d46bea84b24e87e9428b8a48271145f",
+    "vm_build_seconds": 13.498,
+    "c11_gcc_seconds": 53.095,
+    "elf_bytes": 717384,
+    "peak_rss_kib": 4524,
+    "zero_toolchain_avg_ms": 1.55,
+    "zero_toolchain_calls_per_sec": 644.8,
+    "tool_calls_saved_per_cycle": 4,
+    "debug_transition_digest": 2526640510994631183
+  },
+  "live_worker_qualification": [
+    {
+      "target": "alpine-musl-x86_64",
+      "worker_id": "collamore02-alpine",
+      "outcome": "PASS",
+      "exit_code": 0,
+      "receipt_identity": "52b431c7817da17c36b4fe64a449f7995800158dc341b19e72f9e753dd74af7e",
+      "end_to_end_ms": 57955.9,
+      "retained_stdout_bytes": 104,
+      "execution_phase_env": "PATH=/nonexistent"
+    },
+    {
+      "target": "freebsd-amd64",
+      "worker_id": "worker-04",
+      "outcome": "PASS",
+      "exit_code": 0,
+      "receipt_identity": "6dd2417b5104a895ed2e7a1ec1ba02a2c2760249220291250b297f19bcd51ee9",
+      "end_to_end_ms": 42062.3,
+      "retained_stdout_bytes": 103,
+      "execution_phase_env": "PATH=/nonexistent"
+    },
+    {
+      "target": "raspberry-pi-zero-2w-arm64",
+      "worker_id": "raspberry-pi",
+      "artifact": "compact-evaluate-intervention",
+      "vm_artifact_id": "sha256:0e17ffaac5790586c087d26fe426c58b308b105856bb487e36aed0f5b2d5c7d9",
+      "c11_source_bytes": 15043,
+      "outcome": "PASS",
+      "exit_code": 0,
+      "receipt_identity": "dc30727c9752f007e06ddb13e4ce9abb8026f35583648893db8173f52b5535d2",
+      "end_to_end_ms": 6410.8,
+      "retained_stdout_bytes": 116,
+      "execution_phase_env": "PATH=/nonexistent"
+    }
+  ],
+  "external_blockers": [
+    {
+      "surface": ["mncs-language", "mncs-compiler", "mncs-platform"],
+      "summary": "Durable on-disk checkpoint/experience persistence and resident daemon operation remain gated on native durable file I/O, atomic replace, and socket transport capability bindings."
+    },
+    {
+      "surface": ["mncs-compiler"],
+      "summary": "Standalone ELF construction remains transitional via C11 emission + GCC/Clang pending direct native machine-code emission."
+    }
+  ]
+}
