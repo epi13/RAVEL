@@ -1,0 +1,61 @@
+mncs 0.19;
+module mncs.ravel.atlas_evidence.v1;
+
+use mncs.atlas.archive.v1 as archive;
+use mncs.atlas.correction.v1 as correction;
+use mncs.doc.live_engine.v1 as doc;
+record Outcome { verdict: [byte; up_to 16] }
+record EvidencePair { entries: [Outcome; up_to 2] }
+
+// Translate Test outcomes to RAVEL observation codes. This is not an
+// intervention evaluation and establishes no transfer or attribution.
+fn observation(v: [byte; up_to 16]) -> (result: u64) {
+    if doc.same_projection(v, [80,65,83,83]) { return 1; }
+    if doc.same_projection(v, [70,65,73,76]) { return 2; }
+    return 3;
+}
+
+// Test evidence is advisory for this one intervention. No strategy is
+// installed or transferred. Later contradictory evidence must win.
+record EvidenceContext {
+    available: bool,
+    packet: [byte; up_to 1024],
+    prior_verdict: u64,
+    corrected_verdict: u64,
+    negative_evidence_retained: bool
+}
+
+fn unknown() -> (result: EvidenceContext) {
+    return EvidenceContext {
+        available: false, packet: [], prior_verdict: 3,
+        corrected_verdict: 3, negative_evidence_retained: false
+    };
+}
+
+fn pressure_closure_context() -> (result: EvidenceContext)
+    capability fs_root
+    capability atlas_input
+    effect fs_list authorized_by fs_root
+    effect fs_read authorized_by fs_root
+    effect structured_read authorized_by atlas_input
+{
+    let packet: [byte; up_to 1024] = archive.handoff();
+    if packet.len == 0 { return unknown(); }
+    // Atlas derives this packet only for the exact regression test,
+    // native assertion and ordered FAIL / PASS artifact pair.
+    let checked: [byte; up_to 1024] = correction.derive();
+    if !doc.same_projection(packet, checked) { return unknown(); }
+    let path: [byte; up_to 1024] = [99, 111, 114, 114, 101, 99, 116, 105, 111, 110, 46, 106, 115, 111, 110];
+    let schema: [byte; up_to 64] = [109, 110, 99, 115, 46, 97, 116, 108, 97, 115, 46, 99, 111, 114, 114, 101, 99, 116, 105, 111, 110, 47, 49];
+    let pair: EvidencePair = structured_read(path, schema);
+    if pair.entries.len != 2 { return unknown(); }
+    let failed: u64 = observation(pair.entries[0].verdict);
+    let corrected: u64 = observation(pair.entries[1].verdict);
+    if failed != 2 || corrected != 1 { return unknown(); }
+    return EvidenceContext {
+        available: true, packet: packet,
+        prior_verdict: failed,
+        corrected_verdict: corrected,
+        negative_evidence_retained: failed == 2
+    };
+}
